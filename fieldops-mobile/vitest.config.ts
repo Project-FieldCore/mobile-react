@@ -9,6 +9,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),
+      'expo-file-system/legacy': path.resolve(__dirname, 'src/test/expoFileSystemLegacyStub.ts'),
     },
   },
 });

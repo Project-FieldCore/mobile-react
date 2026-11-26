@@ -86,6 +86,33 @@ async function buildApiError(response: Response): Promise<ApiError> {
   return new ApiError(message, response.status, code);
 }
 
+function buildUploadError(status: number, body: string): ApiError {
+  const fallback = 'Não foi possível enviar a foto.';
+  try {
+    const parsed = JSON.parse(body) as unknown;
+    const errorResponse = parseErrorResponse(parsed);
+    if (errorResponse) {
+      return new ApiError(
+        formatErrorMessage(errorResponse, fallback),
+        errorResponse.status,
+        errorResponse.code,
+        errorResponse.path,
+        errorResponse.requestId,
+        errorResponse.fieldErrors,
+        errorResponse.timestamp,
+      );
+    }
+    const record = parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : null;
+    return new ApiError(
+      record && typeof record.message === 'string' ? record.message : fallback,
+      status,
+      record && typeof record.code === 'string' ? record.code : undefined,
+    );
+  } catch {
+    return new ApiError(fallback, status);
+  }
+}
+
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { body, headers, session, ...requestOptions } = options;
   const apiBaseUrl = assertApiBaseUrl();
@@ -130,23 +157,53 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
 type UploadFile = { uri: string; name: string; type: string };
 
-export async function apiUpload<T>(path: string, file: UploadFile, session?: Session | null): Promise<T> {
+export async function apiUpload<T>(path: string, file: UploadFile, session?: Session | null, operationId?: string): Promise<T> {
+  const apiBaseUrl = assertApiBaseUrl();
+  const ngrokHeaders: Record<string, string> = apiBaseUrl.includes('.ngrok-free.dev') ? { 'ngrok-skip-browser-warning': 'true' } : {};
+  const headers = {
+    Accept: 'application/json',
+    ...(session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}),
+    ...(operationId ? {
+      'X-Operation-Id': operationId,
+      'X-Client-Mutation-Id': operationId,
+    } : {}),
+    ...ngrokHeaders,
+  };
+
+  // No Android/iOS, o transporte nativo do Expo lê o file:// diretamente.
+  // O FormData do fetch pode rejeitar esse URI antes mesmo de abrir a conexão,
+  // fazendo uma rede funcional parecer offline.
+  if (typeof document === 'undefined') {
+    try {
+      // Carregamento sob demanda mantém o cliente HTTP utilizável também no
+      // web e nos testes Node, onde o módulo nativo não existe.
+      const FileSystem = await import('expo-file-system/legacy');
+      const result = await FileSystem.uploadAsync(`${apiBaseUrl}${path}`, file.uri, {
+        httpMethod: 'POST',
+        uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+        fieldName: 'file',
+        mimeType: file.type,
+        headers,
+      });
+      if (result.status < 200 || result.status >= 300) throw buildUploadError(result.status, result.body);
+      return (result.body ? JSON.parse(result.body) : undefined) as T;
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError('Não foi possível enviar a foto agora. Ela continua salva no aparelho para uma nova tentativa.');
+    }
+  }
+
   const form = new FormData();
   form.append('file', { uri: file.uri, name: file.name, type: file.type } as unknown as Blob);
   const abortController = new AbortController();
-  const apiBaseUrl = assertApiBaseUrl();
-  const ngrokHeaders: Record<string, string> = apiBaseUrl.includes('.ngrok-free.dev') ? { 'ngrok-skip-browser-warning': 'true' } : {};
-  const timeout = setTimeout(() => abortController.abort(), API_TIMEOUT_MS);
+  // Fotos em redes móveis podem levar mais tempo que uma requisição JSON.
+  const timeout = setTimeout(() => abortController.abort(), Math.max(API_TIMEOUT_MS, 60_000));
   let response: Response;
   try {
     response = await fetch(`${apiBaseUrl}${path}`, {
       method: 'POST',
       signal: abortController.signal,
-      headers: {
-        Accept: 'application/json',
-        ...(session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}),
-        ...ngrokHeaders,
-      },
+      headers,
       body: form,
     });
   } catch (error) {

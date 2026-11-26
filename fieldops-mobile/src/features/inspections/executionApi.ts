@@ -1,6 +1,7 @@
 import { dataSource } from '@/config/dataSource';
-import { apiRequest, apiUpload } from '@/infrastructure/api/client';
+import { ApiError, apiRequest, apiUpload } from '@/infrastructure/api/client';
 import { getSession } from '@/infrastructure/storage/session';
+import { normalizeEvidenceImage } from './evidenceImage';
 import type {
   ChecklistSection,
   Inspection,
@@ -138,6 +139,11 @@ export function usesExecutionApi(): boolean {
   return dataSource === 'api';
 }
 
+/** True when a request did not reach the API and may remain in the local outbox. */
+export function isConnectivityFailure(error: unknown): boolean {
+  return error instanceof ApiError && error.status == null;
+}
+
 export async function fetchAssignedInspections(): Promise<Inspection[]> {
   const rows = await apiRequest<ApiAssigned[]>('/inspections/my', { session: await session() });
   return rows.map(toMobileInspection);
@@ -175,13 +181,20 @@ export async function startAssignedInspection(
   return toMobileInspection(row);
 }
 
-export async function uploadItemEvidence(inspectionId: string, itemId: string, uri: string): Promise<void> {
-  const name = uri.split('/').pop() || 'evidencia.jpg';
+export async function uploadItemEvidence(
+  inspectionId: string,
+  itemId: string,
+  uri: string,
+  operationId?: string,
+): Promise<void> {
+  // Reprocessa também arquivos antigos da outbox e garante margem para o
+  // limite multipart efetivo do servidor antes de iniciar a requisição.
+  const normalizedUri = await normalizeEvidenceImage(uri);
   await apiUpload(`/inspections/my/${inspectionId}/items/${itemId}/evidence`, {
-    uri,
-    name,
-    type: name.endsWith('.png') ? 'image/png' : 'image/jpeg',
-  }, await session());
+    uri: normalizedUri,
+    name: 'evidencia.jpg',
+    type: 'image/jpeg',
+  }, await session(), operationId);
 }
 
 export async function registerNonConformity(inspectionId: string, itemId: string, severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL', description: string): Promise<void> {
@@ -206,13 +219,14 @@ export async function completeAssignedInspection(
   answers: { itemId: string; valueText?: string; conformity?: string; observation?: string }[],
   location?: { latitude: number; longitude: number },
   signature?: { contentType: 'image/png'; dataBase64: string },
+  completedAtDevice = new Date().toISOString(),
 ): Promise<void> {
   await apiRequest(`/inspections/my/${id}/complete`, {
     method: 'POST',
     session: await session(),
     body: {
       version,
-      completedAtDevice: new Date().toISOString(),
+      completedAtDevice,
       latitude: location?.latitude,
       longitude: location?.longitude,
       answers,
