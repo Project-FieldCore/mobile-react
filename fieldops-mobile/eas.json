@@ -2,6 +2,20 @@
   "build": {
     "preview": {
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://34.196.177.92/api/v1",
+        "EXPO_PUBLIC_DATA_SOURCE": "api"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "production": {
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://34.196.177.92/api/v1",
+        "EXPO_PUBLIC_DATA_SOURCE": "api"
+      },
       "android": {
         "buildType": "apk"
       }
