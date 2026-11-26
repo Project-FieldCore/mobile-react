@@ -3,23 +3,40 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest } from '@/infrastructure/api/client';
 import { getSession } from '@/infrastructure/storage/session';
 import { getOrCreateDeviceId } from '@/infrastructure/storage/deviceId';
+import { completeAssignedInspection, fetchInspection, registerNonConformity, startAssignedInspection, uploadItemEvidence } from './executionApi';
 import { sendOutboxOperation } from './runOutboxSync';
-import type { PendingOperation } from './draftStore';
+import { updateInspectionDraftBaseVersion, type PendingOperation } from './draftStore';
 
 vi.mock('@/infrastructure/api/client', () => ({ apiRequest: vi.fn() }));
 vi.mock('@/infrastructure/storage/session', () => ({ getSession: vi.fn() }));
 vi.mock('@/infrastructure/storage/deviceId', () => ({ getOrCreateDeviceId: vi.fn() }));
+vi.mock('./executionApi', () => ({
+  completeAssignedInspection: vi.fn(),
+  fetchInspection: vi.fn(),
+  registerNonConformity: vi.fn(),
+  startAssignedInspection: vi.fn(),
+  uploadItemEvidence: vi.fn(),
+}));
 vi.mock('./draftStore', () => ({
   getPendingOperations: vi.fn().mockResolvedValue([]),
   replaceSyncOperationPayload: vi.fn().mockResolvedValue(undefined),
   rekeySyncOperation: vi.fn(),
+  removeDeliveredInspectionOperations: vi.fn().mockResolvedValue(undefined),
   removeSyncOperation: vi.fn(),
+  setEvidenceUploadStatus: vi.fn().mockResolvedValue(undefined),
+  updateInspectionDraftBaseVersion: vi.fn().mockResolvedValue(undefined),
   updateSyncOperation: vi.fn(),
 }));
 
 const mockedApiRequest = apiRequest as unknown as ReturnType<typeof vi.fn>;
 const mockedGetSession = getSession as unknown as ReturnType<typeof vi.fn>;
 const mockedDeviceId = getOrCreateDeviceId as unknown as ReturnType<typeof vi.fn>;
+const mockedStart = startAssignedInspection as unknown as ReturnType<typeof vi.fn>;
+const mockedUploadEvidence = uploadItemEvidence as unknown as ReturnType<typeof vi.fn>;
+const mockedRegisterNonConformity = registerNonConformity as unknown as ReturnType<typeof vi.fn>;
+const mockedFetchInspection = fetchInspection as unknown as ReturnType<typeof vi.fn>;
+const mockedComplete = completeAssignedInspection as unknown as ReturnType<typeof vi.fn>;
+const mockedUpdateDraftVersion = updateInspectionDraftBaseVersion as unknown as ReturnType<typeof vi.fn>;
 
 const answerOperation = (): PendingOperation => ({
   id: '11111111-1111-4111-8111-111111111111',
@@ -43,12 +60,89 @@ describe('runOutboxSync / sendOutboxOperation', () => {
     mockedDeviceId.mockResolvedValue('dddddddd-dddd-4ddd-8ddd-dddddddddddd');
   });
 
-  it('pula LOCATION/EVIDENCE/COMPLETE sem chamar a API', async () => {
+  it('confirma LOCATION local porque as coordenadas seguem junto com START ou COMPLETE', async () => {
     await expect(sendOutboxOperation({
       ...answerOperation(),
       operationType: 'LOCATION',
-    })).resolves.toEqual({ kind: 'skipped' });
+    })).resolves.toEqual({ kind: 'applied' });
     expect(mockedApiRequest).not.toHaveBeenCalled();
+  });
+
+  it('reenvia o início, a foto e a não conformidade na fila offline', async () => {
+    mockedStart.mockResolvedValue({ version: 3 });
+    mockedUploadEvidence.mockResolvedValue(undefined);
+    mockedRegisterNonConformity.mockResolvedValue(undefined);
+
+    await expect(sendOutboxOperation({
+      ...answerOperation(),
+      operationType: 'START',
+      payload: JSON.stringify({
+        startedAtDevice: '2026-01-01T10:00:00.000Z',
+        location: { latitude: -23.5, longitude: -47.4 },
+      }),
+    })).resolves.toEqual({ kind: 'applied' });
+    await expect(sendOutboxOperation({
+      ...answerOperation(),
+      operationType: 'EVIDENCE',
+      payload: JSON.stringify({ uri: 'file:///evidence.jpg', itemId: 'item-1' }),
+    })).resolves.toEqual({ kind: 'applied' });
+    await expect(sendOutboxOperation({
+      ...answerOperation(),
+      operationType: 'NON_CONFORMITY',
+      payload: JSON.stringify({ itemId: 'item-1', severity: 'HIGH', description: 'Vazamento identificado' }),
+    })).resolves.toEqual({ kind: 'applied' });
+
+    expect(mockedStart).toHaveBeenCalledWith(answerOperation().inspectionId, '2026-01-01T10:00:00.000Z', { latitude: -23.5, longitude: -47.4 });
+    expect(mockedUpdateDraftVersion).toHaveBeenCalledWith(answerOperation().inspectionId, 3);
+    expect(mockedUploadEvidence).toHaveBeenCalledWith(
+      answerOperation().inspectionId,
+      'item-1',
+      'file:///evidence.jpg',
+      answerOperation().id,
+    );
+    expect(mockedRegisterNonConformity).toHaveBeenCalledWith(answerOperation().inspectionId, 'item-1', 'HIGH', 'Vazamento identificado');
+  });
+
+  it('busca a versão atual antes de concluir uma inspeção salva offline', async () => {
+    mockedFetchInspection.mockResolvedValue({ version: 7, status: 'IN_PROGRESS' });
+    mockedComplete.mockResolvedValue(undefined);
+    const completedAtDevice = '2026-01-01T10:05:00.000Z';
+
+    await expect(sendOutboxOperation({
+      ...answerOperation(),
+      operationType: 'COMPLETE',
+      payload: JSON.stringify({
+        version: 1,
+        completedAtDevice,
+        location: { latitude: -23.5, longitude: -47.4 },
+        answers: [{ itemId: 'item-1', valueText: 'Conforme', conformity: 'CONFORMING' }],
+      }),
+    })).resolves.toEqual({ kind: 'applied' });
+
+    expect(mockedComplete).toHaveBeenCalledWith(
+      answerOperation().inspectionId,
+      7,
+      [{ itemId: 'item-1', valueText: 'Conforme', conformity: 'CONFORMING' }],
+      { latitude: -23.5, longitude: -47.4 },
+      undefined,
+      completedAtDevice,
+    );
+  });
+
+  it('trata conclusão já aceita pelo servidor como sucesso idempotente', async () => {
+    mockedFetchInspection.mockResolvedValue({ version: 8, status: 'SUBMITTED' });
+
+    await expect(sendOutboxOperation({
+      ...answerOperation(),
+      operationType: 'COMPLETE',
+      payload: JSON.stringify({
+        version: 7,
+        completedAtDevice: '2026-01-01T10:05:00.000Z',
+        answers: [],
+      }),
+    })).resolves.toEqual({ kind: 'applied' });
+
+    expect(mockedComplete).not.toHaveBeenCalled();
   });
 
   it('envia ANSWERS para POST /mobile/sync/push e confirma APPLIED', async () => {
@@ -62,6 +156,7 @@ describe('runOutboxSync / sendOutboxOperation', () => {
     });
 
     await expect(sendOutboxOperation(answerOperation())).resolves.toEqual({ kind: 'applied' });
+    expect(mockedUpdateDraftVersion).toHaveBeenCalledWith(answerOperation().inspectionId, 1);
 
     expect(mockedApiRequest).toHaveBeenCalledWith('/mobile/sync/push', expect.objectContaining({
       method: 'POST',

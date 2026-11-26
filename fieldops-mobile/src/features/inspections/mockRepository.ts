@@ -3,8 +3,8 @@
  * NÃO são mocks de cadastro OpenAPI — ver `infrastructure/api/contractMocks.ts`.
  */
 import { captureDeviceLocation } from './deviceLocation';
-import { enqueueInspectionForSync, getInspectionDraft, removeDeliveredInspectionOperations, saveInspectionLocation } from './draftStore';
-import { completeAssignedInspection, fetchAssignedInspections, fetchChecklist, fetchInspection, startAssignedInspection, usesExecutionApi } from './executionApi';
+import { enqueueChange, enqueueInspectionForSync, getInspectionDraft, getPendingOperations, removeDeliveredInspectionOperations, saveInspectionLocation } from './draftStore';
+import { completeAssignedInspection, fetchAssignedInspections, fetchChecklist, fetchInspection, isConnectivityFailure, startAssignedInspection, usesExecutionApi } from './executionApi';
 import { ApiError } from '@/infrastructure/api/client';
 import * as SQLite from 'expo-sqlite';
 import { Platform } from 'react-native';
@@ -256,9 +256,14 @@ export async function startInspection(id: string): Promise<void> {
     try {
       const current = await fetchInspection(id);
       if (current && current.status !== 'IN_PROGRESS') await startAssignedInspection(id, startedAt, location);
-    } catch {
+    } catch (error) {
+      if (!isConnectivityFailure(error)) throw error;
       const cached = (await readDownloadedInspections()).find((inspection) => inspection.id === id);
       if (!cached) throw new Error('Não foi possível abrir a inspeção sem uma cópia baixada.');
+      cached.status = 'IN_PROGRESS';
+      cached.startedAt = startedAt;
+      await saveDownloadedInspection(cached);
+      await enqueueChange(id, 'START', { startedAtDevice: startedAt, location });
     }
     return;
   }
@@ -271,9 +276,9 @@ export async function startInspection(id: string): Promise<void> {
 
 export async function completeInspection(id: string, signature?: { contentType: 'image/png'; dataBase64: string }): Promise<{ coordinatesSent: boolean }> {
   if (usesExecutionApi()) {
-    const current = await fetchInspection(id);
     const draft = getInspectionDraft(id);
-    const checklist = await fetchChecklist(id);
+    const checklist = await getInspectionChecklist(id);
+    if (!checklist) throw new Error('O checklist não está disponível neste aparelho. Sincronize antes de ficar offline.');
     const answers = checklist.flatMap((section) => section.items).map((item) => ({
       itemId: item.id,
       valueText: draft?.answers[item.id],
@@ -287,8 +292,62 @@ export async function completeInspection(id: string, signature?: { contentType: 
     }
     const location = await captureDeviceLocation();
     if (location) await saveInspectionLocation(id, location);
-    await completeAssignedInspection(id, current?.version ?? 0, answers, location, signature);
-    await removeDeliveredInspectionOperations(id);
+    try {
+      const current = await fetchInspection(id);
+      if (current?.status === 'SUBMITTED' || current?.status === 'APPROVED') {
+        await removeDeliveredInspectionOperations(id);
+        return { coordinatesSent: Boolean(location) };
+      }
+      if (current?.status !== 'IN_PROGRESS') {
+        throw new Error('Esta inspeção não está mais em andamento. Atualize a lista antes de tentar novamente.');
+      }
+      const unsentAttachments = (await getPendingOperations()).filter((operation) => (
+        operation.inspectionId === id &&
+        (operation.operationType === 'EVIDENCE' || operation.operationType === 'NON_CONFORMITY')
+      ));
+      if (unsentAttachments.length) {
+        throw new Error('Ainda há uma foto ou não conformidade aguardando envio. Aguarde a sincronização e tente concluir novamente.');
+      }
+      await completeAssignedInspection(id, current?.version ?? 0, answers, location, signature);
+      await removeDeliveredInspectionOperations(id);
+    } catch (error) {
+      // A sincronização em segundo plano pode ter atualizado as respostas entre
+      // a leitura acima e a conclusão. Nesse caso, recarrega a versão e tenta
+      // uma única vez, sem transformar uma conclusão já aceita em duplicidade.
+      if (error instanceof ApiError && error.status === 409 && error.code === 'VERSION_CONFLICT') {
+        const refreshed = await fetchInspection(id);
+        if (refreshed?.status === 'SUBMITTED' || refreshed?.status === 'APPROVED') {
+          await removeDeliveredInspectionOperations(id);
+          return { coordinatesSent: Boolean(location) };
+        }
+        if (refreshed?.status !== 'IN_PROGRESS') {
+          throw new Error('Esta inspeção não está mais em andamento. Atualize a lista antes de tentar novamente.');
+        }
+        await completeAssignedInspection(id, refreshed?.version ?? 0, answers, location, signature);
+        await removeDeliveredInspectionOperations(id);
+        return { coordinatesSent: Boolean(location) };
+      }
+      if (error instanceof ApiError && error.status === 409 && error.code === 'INSPECTION_NOT_IN_PROGRESS') {
+        const refreshed = await fetchInspection(id);
+        if (refreshed?.status === 'SUBMITTED' || refreshed?.status === 'APPROVED') {
+          await removeDeliveredInspectionOperations(id);
+          return { coordinatesSent: Boolean(location) };
+        }
+        throw new Error('A inspeção não está em andamento no servidor. Volte à lista e sincronize antes de tentar novamente.');
+      }
+      if (!isConnectivityFailure(error)) throw error;
+      const cached = (await readDownloadedInspections()).find((inspection) => inspection.id === id);
+      if (!cached) throw new Error('Não foi possível concluir sem uma inspeção baixada neste aparelho.');
+      cached.status = 'PENDING_SYNC';
+      await saveDownloadedInspection(cached);
+      await enqueueChange(id, 'COMPLETE', {
+        version: cached.version ?? 0,
+        completedAtDevice: new Date().toISOString(),
+        location,
+        answers,
+        signature,
+      });
+    }
     return { coordinatesSent: Boolean(location) };
   }
   const inspection = inspections.find((item) => item.id === id);

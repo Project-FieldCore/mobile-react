@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiRequest, apiUpload } from '@/infrastructure/api/client';
 import { getSession } from '@/infrastructure/storage/session';
+import { normalizeEvidenceImage } from './evidenceImage';
 import {
   completeAssignedInspection,
   fetchAssignedInspections,
@@ -13,16 +14,19 @@ import {
 vi.mock('@/config/dataSource', () => ({ dataSource: 'api' }));
 vi.mock('@/infrastructure/api/client', () => ({ apiRequest: vi.fn(), apiUpload: vi.fn() }));
 vi.mock('@/infrastructure/storage/session', () => ({ getSession: vi.fn() }));
+vi.mock('./evidenceImage', () => ({ normalizeEvidenceImage: vi.fn() }));
 
 const mockedApiRequest = apiRequest as unknown as ReturnType<typeof vi.fn>;
 const mockedApiUpload = apiUpload as unknown as ReturnType<typeof vi.fn>;
 const mockedGetSession = getSession as unknown as ReturnType<typeof vi.fn>;
+const mockedNormalizeEvidence = normalizeEvidenceImage as unknown as ReturnType<typeof vi.fn>;
 const session = { accessToken: 'access-token', refreshToken: 'refresh-token', expiresAt: 1 };
 
 describe('executionApi (PBI-0065.3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockedGetSession.mockResolvedValue(session);
+    mockedNormalizeEvidence.mockResolvedValue('file:///photo-normalized.jpg');
   });
 
   it('carrega e adapta as inspeções atribuídas ao modelo mobile', async () => {
@@ -104,7 +108,7 @@ describe('executionApi (PBI-0065.3)', () => {
     expect(mockedApiRequest).toHaveBeenCalledWith('/inspections/my/inspection-1/start', expect.objectContaining({
       method: 'POST', session, body: expect.objectContaining({ latitude: -23.5, longitude: -47.4 }),
     }));
-    expect(mockedApiUpload).toHaveBeenCalledWith('/inspections/my/inspection-1/items/item-1/evidence', expect.any(Object), session);
+    expect(mockedApiUpload).toHaveBeenCalledWith('/inspections/my/inspection-1/items/item-1/evidence', expect.objectContaining({ uri: 'file:///photo-normalized.jpg', type: 'image/jpeg' }), session, undefined);
     expect(mockedApiRequest).toHaveBeenCalledWith('/inspections/my/inspection-1/complete', expect.objectContaining({
       method: 'POST', session, body: expect.objectContaining({ version: 4, answers: [{ itemId: 'item-1', valueText: 'ok' }], signature: { contentType: 'image/png', dataBase64: 'c2lnbmF0dXJl' } }),
     }));

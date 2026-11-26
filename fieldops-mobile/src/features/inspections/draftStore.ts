@@ -45,6 +45,7 @@ export type PendingOperation = {
 
 const drafts = new Map<string, InspectionDraft>();
 const draftPersistenceQueues = new Map<string, Promise<void>>();
+const answerEnqueueQueues = new Map<string, Promise<void>>();
 const webDraftsKey = 'fieldops.inspection-drafts';
 const webOutboxKey = 'fieldops.sync-outbox';
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
@@ -102,18 +103,48 @@ export function saveInspectionAnswers(
   baseVersion?: number,
 ): Promise<void> {
   const draft = drafts.get(id) ?? { answers: {}, evidence: [] };
+  const descriptionChanged = (draft.nonConformityDescription ?? '') !== nonConformityDescription;
+  const changedAnswers = Object.fromEntries(
+    Object.entries(answers).filter(([itemId, value]) => (
+      draft.answers[itemId] !== value || (descriptionChanged && value === 'Não conforme')
+    )),
+  );
+  const resolvedBaseVersion = Math.max(baseVersion ?? 0, draft.baseVersion ?? 0);
   const next = {
     ...draft,
     answers,
     nonConformityDescription: nonConformityDescription || undefined,
-    baseVersion: baseVersion ?? draft.baseVersion,
+    baseVersion: resolvedBaseVersion,
   };
   drafts.set(id, next);
   const persisted = queueInspectionDraftPersistence(id, next);
-  void persisted
-    .then(() => enqueueAnswerOperations(id, answers, nonConformityDescription, next.baseVersion ?? 0))
-    .catch(() => undefined);
-  return persisted;
+  const previous = answerEnqueueQueues.get(id) ?? Promise.resolve();
+  const queued = previous
+    .catch(() => undefined)
+    .then(async () => {
+      await persisted;
+      if (Object.keys(changedAnswers).length) {
+        // A sincronização pode ter avançado a versão enquanto este
+        // salvamento aguardava a persistência. Use sempre a maior versão
+        // conhecida para não criar uma nova operação já desatualizada.
+        const latestBaseVersion = Math.max(next.baseVersion ?? 0, drafts.get(id)?.baseVersion ?? 0);
+        await enqueueAnswerOperations(id, changedAnswers, nonConformityDescription, latestBaseVersion);
+      }
+    });
+  answerEnqueueQueues.set(id, queued);
+  void queued.finally(() => {
+    if (answerEnqueueQueues.get(id) === queued) answerEnqueueQueues.delete(id);
+  });
+  return queued;
+}
+
+/** Mantém o próximo UPSERT alinhado à versão devolvida pelo servidor. */
+export async function updateInspectionDraftBaseVersion(id: string, baseVersion: number): Promise<void> {
+  const draft = await getOrCreateDraft(id);
+  if ((draft.baseVersion ?? 0) >= baseVersion) return;
+  const next = { ...draft, baseVersion };
+  drafts.set(id, next);
+  await queueInspectionDraftPersistence(id, next);
 }
 
 /**
@@ -130,7 +161,7 @@ export async function mergeServerAnswers(
     ...draft,
     answers: { ...draft.answers, ...answers },
     nonConformityDescription: nonConformityDescription || draft.nonConformityDescription,
-    baseVersion: baseVersion ?? draft.baseVersion,
+    baseVersion: Math.max(baseVersion ?? 0, draft.baseVersion ?? 0),
   };
   drafts.set(id, next);
   await queueInspectionDraftPersistence(id, next);
@@ -152,6 +183,20 @@ export async function setEvidenceUploadStatus(id: string, uri: string, uploadSta
     ...draft,
     evidence: (draft.evidence ?? []).map((item) => item.uri === uri ? { ...item, uploadStatus } : item),
   });
+}
+
+/** Removes the queued upload after an online evidence upload succeeds. */
+export async function removeEvidenceOperation(inspectionId: string, uri: string): Promise<void> {
+  const operations = await getPendingOperations();
+  const delivered = operations.filter((operation) => {
+    if (operation.inspectionId !== inspectionId || operation.operationType !== 'EVIDENCE') return false;
+    try {
+      return (JSON.parse(operation.payload ?? '{}') as { uri?: string }).uri === uri;
+    } catch {
+      return false;
+    }
+  });
+  await Promise.all(delivered.map((operation) => removeSyncOperation(operation.id)));
 }
 
 export async function saveInspectionLocation(id: string, location: InspectionLocation): Promise<void> {
@@ -236,15 +281,22 @@ export async function enqueueAnswerOperations(
 ): Promise<void> {
   const pending = await getPendingOperations();
   const existingByItem = new Map<string, PendingOperation>();
+  const duplicateOperationIds: string[] = [];
   for (const operation of pending) {
     if (operation.inspectionId !== inspectionId || operation.operationType !== 'ANSWERS') continue;
+    if (operation.status === 'SYNCING') continue;
     try {
       const payload = JSON.parse(operation.payload ?? '{}') as { inspectionItemId?: string };
-      if (payload.inspectionItemId) existingByItem.set(payload.inspectionItemId, operation);
+      if (payload.inspectionItemId) {
+        const previous = existingByItem.get(payload.inspectionItemId);
+        if (previous) duplicateOperationIds.push(previous.id);
+        existingByItem.set(payload.inspectionItemId, operation);
+      }
     } catch {
       /* ignore malformed */
     }
   }
+  await Promise.all(duplicateOperationIds.map((operationId) => removeSyncOperation(operationId)));
 
   for (const [itemId, value] of Object.entries(answers)) {
     if (!value) continue;
@@ -263,12 +315,15 @@ export async function enqueueAnswerOperations(
       await replaceSyncOperationPayload(existing.id, {
         entityId: previous.entityId && isUuid(previous.entityId) ? previous.entityId : createUuid(),
         inspectionItemId: itemId,
-        baseVersion: previous.baseVersion ?? baseVersion,
+        baseVersion: existing.status === 'CONFLICT'
+          ? (existing.conflictEntityVersion ?? baseVersion)
+          : (previous.baseVersion ?? baseVersion),
         ...fields,
         observation,
       });
       if (existing.status === 'FAILED' || existing.status === 'CONFLICT') {
         await updateSyncOperation(existing.id, 'PENDING', undefined, false);
+        if (existing.status === 'CONFLICT') await clearConflictMetadata(existing.id);
       }
       continue;
     }
@@ -505,7 +560,7 @@ export async function removeSyncOperation(id: string): Promise<void> {
  * inspecao que ja foi submetida ao servidor.
  */
 export async function removeDeliveredInspectionOperations(inspectionId: string): Promise<void> {
-  const deliveredTypes = new Set(['ANSWERS', 'LOCATION']);
+  const deliveredTypes = new Set(['ANSWERS', 'LOCATION', 'COMPLETE']);
   const operations = await getPendingOperations();
   await Promise.all(
     operations
@@ -515,7 +570,12 @@ export async function removeDeliveredInspectionOperations(inspectionId: string):
 }
 
 export async function retryFailedOperations(): Promise<number> {
-  const failed = (await getPendingOperations()).filter((operation) => canRetry(operation.status));
+  // SYNCING pode ter ficado gravado se o app foi fechado durante o envio.
+  // Como o coordenador impede duas execuções simultâneas, é seguro
+  // reativar essas operações no início da próxima sincronização.
+  const failed = (await getPendingOperations()).filter((operation) => (
+    canRetry(operation.status) || operation.status === 'SYNCING'
+  ));
   await Promise.all(failed.map((operation) => updateSyncOperation(operation.id, 'PENDING', undefined, false)));
   return failed.length;
 }

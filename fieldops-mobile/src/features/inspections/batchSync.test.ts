@@ -29,7 +29,7 @@ describe('batchSync', () => {
       operation('answers', 'A', 'ANSWERS', '2026-01-01T10:03:00Z'),
     ]);
 
-    expect(ordered.map((item) => item.id)).toEqual(['answers', 'evidence', 'complete']);
+    expect(ordered.map((item) => item.id)).toEqual(['evidence', 'answers', 'complete']);
   });
 
   it('preserva pendências dependentes após uma falha parcial e processa outra inspeção', async () => {
@@ -89,5 +89,46 @@ describe('batchSync', () => {
     expect(storage.removeSyncOperation).toHaveBeenCalledWith('b-answers');
     expect(storage.removeSyncOperation).not.toHaveBeenCalledWith('a-location');
     expect(storage.updateSyncOperation).toHaveBeenCalledWith('a-location', 'PENDING', undefined, false);
+  });
+
+  it('usa o payload persistido mais recente ao enviar respostas seguintes da mesma inspeção', async () => {
+    let persisted = [
+      {
+        ...operation('first-answer', 'A', 'ANSWERS', '2026-01-01T10:00:00Z'),
+        payload: JSON.stringify({ inspectionItemId: 'item-1', baseVersion: 3, valueText: 'primeira' }),
+      },
+      {
+        ...operation('second-answer', 'A', 'ANSWERS', '2026-01-01T10:01:00Z'),
+        payload: JSON.stringify({ inspectionItemId: 'item-2', baseVersion: 3, valueText: 'segunda' }),
+      },
+    ];
+    const storage = {
+      getPendingOperations: vi.fn(async () => persisted.map((item) => ({ ...item }))),
+      updateSyncOperation: vi.fn(async (id: string, status: PendingOperation['status']) => {
+        persisted = persisted.map((item) => (item.id === id ? { ...item, status } : item));
+      }),
+      removeSyncOperation: vi.fn(async (id: string) => {
+        persisted = persisted.filter((item) => item.id !== id);
+      }),
+      recordConflictOperation: vi.fn().mockResolvedValue(undefined),
+    };
+    const sender = vi.fn(async (item: PendingOperation) => {
+      if (item.id === 'first-answer') {
+        persisted = persisted.map((candidate) => {
+          if (candidate.id !== 'second-answer') return candidate;
+          const current = JSON.parse(candidate.payload ?? '{}') as Record<string, unknown>;
+          return { ...candidate, payload: JSON.stringify({ ...current, baseVersion: 4 }) };
+        });
+      }
+      return { kind: 'applied' as const };
+    });
+
+    const result = await processPendingOperations(storage, sender);
+
+    expect(result).toEqual({ sent: 2, failed: 0, blocked: 0, conflicts: 0, skipped: 0 });
+    expect(sender).toHaveBeenCalledTimes(2);
+    const secondSent = sender.mock.calls[1]?.[0];
+    expect(secondSent?.id).toBe('second-answer');
+    expect(JSON.parse(secondSent?.payload ?? '{}')).toEqual(expect.objectContaining({ baseVersion: 4 }));
   });
 });

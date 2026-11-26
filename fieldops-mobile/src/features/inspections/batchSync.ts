@@ -39,10 +39,12 @@ export type SendOutcome =
 export type OperationSender = (operation: PendingOperation) => Promise<void | SendOutcome>;
 
 const operationOrder: Record<string, number> = {
-  ANSWERS: 1,
-  LOCATION: 2,
-  EVIDENCE: 3,
-  COMPLETE: 4,
+  START: 0,
+  LOCATION: 1,
+  EVIDENCE: 2,
+  ANSWERS: 3,
+  NON_CONFORMITY: 4,
+  COMPLETE: 5,
 };
 
 function compareOperations(left: PendingOperation, right: PendingOperation): number {
@@ -75,11 +77,18 @@ export async function processPendingOperations(
   const blockedInspections = new Set<string>();
   const result: BatchSyncResult = { sent: 0, failed: 0, blocked: 0, conflicts: 0, skipped: 0 };
 
-  for (const operation of operations) {
-    if (blockedInspections.has(operation.inspectionId)) {
+  for (const queuedOperation of operations) {
+    if (blockedInspections.has(queuedOperation.inspectionId)) {
       result.blocked += 1;
       continue;
     }
+
+    // A resposta anterior pode ter incrementado a versão da inspeção e
+    // atualizado o payload das respostas seguintes. Releia a operação antes
+    // do envio para não usar o snapshot antigo carregado no início do lote.
+    const operation = (await storage.getPendingOperations())
+      .find((item) => item.id === queuedOperation.id && item.status === 'PENDING');
+    if (!operation) continue;
 
     await storage.updateSyncOperation(operation.id, 'SYNCING', undefined, false);
     try {
