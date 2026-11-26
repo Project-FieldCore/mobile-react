@@ -19,10 +19,12 @@ import {
 } from '@/features/inspections/conflictResolve';
 import { operationTypeLabel } from '@/features/inspections/syncStatusUi';
 import { parseAnswerSyncPayload } from '@/features/inspections/syncPushMapper';
+import { useThemeColors } from '@/features/theme/ThemeProvider';
 
 const WARNING = '#B7791F';
 
 export default function ConflictAnalysisScreen() {
+  const themeColors = useThemeColors();
   const { operationId } = useLocalSearchParams<{ operationId: string }>();
   const [operation, setOperation] = useState<PendingOperation | null>(null);
   const [loading, setLoading] = useState(true);
@@ -128,41 +130,41 @@ export default function ConflictAnalysisScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
+    <View style={[styles.container, { backgroundColor: themeColors.background }]}>
+      <View style={[styles.header, { backgroundColor: themeColors.navyDark }]}>
         <Text style={styles.title}>Conflito de versão</Text>
         <Text style={styles.subtitle}>A alteração neste dispositivo foi preservada.</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.meta}>
+        <Text style={[styles.meta, { color: themeColors.textMuted }]}>
           {operationTypeLabel(operation.operationType)} · {new Date(operation.createdAt).toLocaleString('pt-BR')}
         </Text>
-        <Text style={styles.meta}>{versionLine(operation.conflictEntityVersion)}</Text>
+        <Text style={[styles.meta, { color: themeColors.textMuted }]}>{versionLine(operation.conflictEntityVersion)}</Text>
         {!canKeepLocal(operation.conflictEntityVersion) ? (
-          <Text style={styles.bannerWarn}>Versão do servidor indisponível; sincronize de novo.</Text>
+          <Text style={[styles.bannerWarn, { color: themeColors.warning }]}>Versão do servidor indisponível; sincronize de novo.</Text>
         ) : null}
 
         <Card style={styles.sideCard}>
           <View style={styles.sideHeader}>
-            <Ionicons name="phone-portrait-outline" size={16} color={colors.navy} />
-            <Text style={[styles.sideTitle, { color: colors.navy }]}>No dispositivo</Text>
+            <Ionicons name="phone-portrait-outline" size={16} color={themeColors.primary} />
+            <Text style={[styles.sideTitle, { color: themeColors.primary }]}>No dispositivo</Text>
           </View>
-          <Text style={[styles.sideValue, differ ? styles.diffValue : null]}>{local.primary}</Text>
-          <Text style={styles.sideObs}>Obs.: {local.observation ?? '—'}</Text>
+          <Text style={[styles.sideValue, { color: themeColors.text }, differ ? styles.diffValue : null]}>{local.primary}</Text>
+          <Text style={[styles.sideObs, { color: themeColors.textMuted }]}>Obs.: {local.observation ?? '—'}</Text>
         </Card>
 
         <Card style={styles.sideCard}>
           <View style={styles.sideHeader}>
-            <Ionicons name="cloud-outline" size={16} color={WARNING} />
-            <Text style={[styles.sideTitle, { color: WARNING }]}>No servidor</Text>
+            <Ionicons name="cloud-outline" size={16} color={themeColors.warning} />
+            <Text style={[styles.sideTitle, { color: themeColors.warning }]}>No servidor</Text>
           </View>
-          <Text style={[styles.sideValue, differ ? styles.diffValue : null]}>{server.primary}</Text>
-          <Text style={styles.sideObs}>Obs.: {server.observation ?? '—'}</Text>
+          <Text style={[styles.sideValue, { color: themeColors.text }, differ ? styles.diffValue : null]}>{server.primary}</Text>
+          <Text style={[styles.sideObs, { color: themeColors.textMuted }]}>Obs.: {server.observation ?? '—'}</Text>
         </Card>
 
         {__DEV__ ? (
-          <Text style={styles.dev}>
+          <Text style={[styles.dev, { color: themeColors.textMuted }]}>
             DEV: {operation.id} · entityVersion={String(operation.conflictEntityVersion)} · server.id={operation.conflictServer?.id ?? '—'}
           </Text>
         ) : null}
@@ -187,11 +189,11 @@ export default function ConflictAnalysisScreen() {
           disabled={resolving}
         />
 
-        <Text style={styles.footer}>
+        <Text style={[styles.footer, { color: themeColors.textMuted }]}>
           O servidor não aplicou esta alteração. Você escolhe o que prevalece.
         </Text>
         {notice ? (
-          <Text style={noticeTone === 'success' ? styles.success : noticeTone === 'error' ? styles.error : styles.meta}>
+          <Text style={[noticeTone === 'success' ? styles.success : noticeTone === 'error' ? styles.error : styles.meta, noticeTone === 'info' && { color: themeColors.textMuted }]}>
             {notice}
           </Text>
         ) : null}

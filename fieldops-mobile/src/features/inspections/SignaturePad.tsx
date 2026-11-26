@@ -4,6 +4,7 @@ import { captureRef } from 'react-native-view-shot';
 import Svg, { Path } from 'react-native-svg';
 
 import { Button, colors, spacing, typography } from '@/design-system';
+import { useThemeColors } from '@/features/theme/ThemeProvider';
 
 export type SignaturePayload = { contentType: 'image/png'; dataBase64: string };
 
@@ -19,6 +20,7 @@ function pointToPath(point: Point) {
 }
 
 export const SignaturePad = forwardRef<SignaturePadHandle>(function SignaturePad(_, ref) {
+  const themeColors = useThemeColors();
   const canvasRef = useRef<ComponentRef<typeof View>>(null);
   const [strokes, setStrokes] = useState<string[]>([]);
   const currentStroke = useRef('');
@@ -45,13 +47,13 @@ export const SignaturePad = forwardRef<SignaturePadHandle>(function SignaturePad
   }), []);
 
   return <View style={styles.wrapper}>
-    <Text style={styles.label}>Assinatura do técnico</Text>
-    <Text style={styles.helper}>Assine no campo abaixo para concluir a inspeção.</Text>
-    <View ref={canvasRef} collapsable={false} style={styles.canvas} {...panResponder.panHandlers}>
+    <Text style={[styles.label, { color: themeColors.text }]}>Assinatura do técnico</Text>
+    <Text style={[styles.helper, { color: themeColors.textMuted }]}>Assine no campo abaixo para concluir a inspeção.</Text>
+    <View ref={canvasRef} collapsable={false} style={[styles.canvas, { backgroundColor: themeColors.signatureCanvas, borderColor: themeColors.border }]} {...panResponder.panHandlers}>
       <Svg width="100%" height="100%" pointerEvents="none">
         {strokes.map((stroke, index) => <Path key={`${stroke}-${index}`} d={stroke} stroke={colors.text} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}
       </Svg>
-      {strokes.length === 0 ? <Text pointerEvents="none" style={styles.placeholder}>Desenhe sua assinatura aqui</Text> : null}
+      {strokes.length === 0 ? <Text pointerEvents="none" style={[styles.placeholder, { color: colors.textMuted }]}>Desenhe sua assinatura aqui</Text> : null}
     </View>
     <Button label="Limpar assinatura" variant="secondary" onPress={() => setStrokes([])} disabled={strokes.length === 0} />
   </View>;

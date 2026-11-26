@@ -3,17 +3,19 @@ import type { PropsWithChildren } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { colors } from '@/design-system';
+import { useThemeColors } from '@/features/theme/ThemeProvider';
 import { useAuthStore } from './store';
 
 type RouteGuardProps = PropsWithChildren<{ requiresAuthentication: boolean }>;
 
 export function RouteGuard({ children, requiresAuthentication }: RouteGuardProps) {
+  const themeColors = useThemeColors();
   const status = useAuthStore((state) => state.status);
 
   if (status === 'loading') {
     return (
-      <View style={styles.loading}>
-        <ActivityIndicator color={colors.primary} />
+      <View style={[styles.loading, { backgroundColor: themeColors.background }]}>
+        <ActivityIndicator color={themeColors.primary} />
       </View>
     );
   }

@@ -33,7 +33,7 @@ export function TextField({
           styles.inputWrapper,
           { backgroundColor: themeColors.surfaceMuted },
           isFocused && styles.inputWrapperFocused,
-          isFocused && { borderColor: themeColors.navy, backgroundColor: themeColors.surface },
+          isFocused && { borderColor: themeColors.primary, backgroundColor: themeColors.surface },
           errorMessage ? styles.inputWrapperError : null,
         ]}
       >
@@ -41,7 +41,7 @@ export function TextField({
           <Ionicons
             name={icon}
             size={18}
-            color={isFocused ? themeColors.navy : themeColors.textMuted}
+            color={isFocused ? themeColors.primary : themeColors.textMuted}
             style={styles.icon}
           />
         ) : null}
@@ -70,7 +70,7 @@ export function TextField({
             <Ionicons
               name={isPasswordVisible ? 'eye-off-outline' : 'eye-outline'}
               size={20}
-              color={isFocused ? themeColors.navy : themeColors.textMuted}
+              color={isFocused ? themeColors.primary : themeColors.textMuted}
             />
           </Pressable>
         ) : null}

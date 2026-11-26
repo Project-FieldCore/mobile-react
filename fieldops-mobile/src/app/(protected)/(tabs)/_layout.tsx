@@ -3,14 +3,15 @@ import { Tabs } from 'expo-router';
 import { useAppTheme } from '@/features/theme/ThemeProvider';
 
 export default function TabLayout() {
-  const { theme, colors } = useAppTheme();
+  const { colors } = useAppTheme();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: theme === 'dark' ? '#F4F7FB' : colors.primary,
+        tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: theme === 'dark' ? { backgroundColor: '#182338', borderTopColor: '#253650' } : undefined,
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
+        sceneStyle: { backgroundColor: colors.background },
       }}
     >
       <Tabs.Screen name="home" options={{ title: 'Início' }} />

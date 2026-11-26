@@ -12,8 +12,10 @@ import {
   TextField,
   typography,
 } from '@/design-system';
+import { useThemeColors } from '@/features/theme/ThemeProvider';
 
 export default function ForgotPasswordScreen() {
+  const themeColors = useThemeColors();
   const [email, setEmail] = useState('');
 
   const handleSubmit = () => {
@@ -22,7 +24,7 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={[styles.container, { backgroundColor: themeColors.background }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <LinearGradient
         colors={gradients.brand}
@@ -33,9 +35,9 @@ export default function ForgotPasswordScreen() {
         <BrandLogo width={230} />
       </LinearGradient>
 
-        <View style={styles.card}>
-          <Text style={styles.greeting}>Esqueceu a senha?</Text>
-          <Text style={styles.subtitle}>
+        <View style={[styles.card, { backgroundColor: themeColors.background }]}>
+          <Text style={[styles.greeting, { color: themeColors.text }]}>Esqueceu a senha?</Text>
+          <Text style={[styles.subtitle, { color: themeColors.textMuted }]}>
             Informe seu e-mail cadastrado e enviaremos um código de verificação.
           </Text>
 
@@ -51,7 +53,7 @@ export default function ForgotPasswordScreen() {
             <Button label="Enviar código" onPress={handleSubmit} disabled={!email} />
           </View>
 
-          <Text style={styles.backLink} onPress={() => router.back()}>
+          <Text style={[styles.backLink, { color: themeColors.textMuted }]} onPress={() => router.back()}>
             Voltar para o login
           </Text>
         </View>

@@ -12,10 +12,12 @@ import {
   TextField,
   typography,
 } from '@/design-system';
+import { useThemeColors } from '@/features/theme/ThemeProvider';
 
 const MIN_PASSWORD_LENGTH = 8;
 
 export default function ResetPasswordScreen() {
+  const themeColors = useThemeColors();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -37,7 +39,7 @@ export default function ResetPasswordScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={[styles.container, { backgroundColor: themeColors.background }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <LinearGradient
         colors={gradients.brand}
@@ -48,12 +50,12 @@ export default function ResetPasswordScreen() {
         <BrandLogo width={230} />
       </LinearGradient>
 
-        <View style={styles.card}>
-          <Text style={styles.greeting}>Nova senha</Text>
-          <Text style={styles.subtitle}>Crie uma nova senha para acessar sua conta</Text>
+        <View style={[styles.card, { backgroundColor: themeColors.background }]}>
+          <Text style={[styles.greeting, { color: themeColors.text }]}>Nova senha</Text>
+          <Text style={[styles.subtitle, { color: themeColors.textMuted }]}>Crie uma nova senha para acessar sua conta</Text>
 
           {errorMessage ? (
-            <View style={styles.errorBanner}>
+            <View style={[styles.errorBanner, { backgroundColor: themeColors.dangerSurface }]}>
               <Text style={styles.errorBannerText}>{errorMessage}</Text>
             </View>
           ) : null}
@@ -77,7 +79,7 @@ export default function ResetPasswordScreen() {
             <Button label="Redefinir senha" onPress={handleSubmit} />
           </View>
 
-          <Text style={styles.backLink} onPress={() => router.back()}>
+          <Text style={[styles.backLink, { color: themeColors.textMuted }]} onPress={() => router.back()}>
             Voltar
           </Text>
         </View>

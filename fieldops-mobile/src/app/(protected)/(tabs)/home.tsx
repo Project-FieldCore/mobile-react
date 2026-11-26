@@ -12,7 +12,6 @@ import { getPendingOperations } from '@/features/inspections/draftStore';
 import {
   buildHomeChip,
   countByStatus,
-  SYNC_WARNING_COLOR,
   type HomeChipModel,
 } from '@/features/inspections/syncStatusUi';
 
@@ -89,20 +88,18 @@ const PRIORITY_COLOR: Record<Priority, string> = {
   baixa: colors.green,
 };
 
-function homeChipBorder(tone: HomeChipModel['tone']): string {
-  if (tone === 'danger') return colors.danger;
-  if (tone === 'warning') return SYNC_WARNING_COLOR;
-  return colors.navy;
-}
-
 export default function HomeScreen() {
   const signOut = useAuthStore((state) => state.signOut);
-  const { theme } = useAppTheme();
-  const dark = theme === 'dark';
-  const text = dark ? '#F4F7FB' : colors.text;
-  const muted = dark ? '#AAB9CE' : colors.textMuted;
-  const icon = dark ? '#D9E4F5' : colors.navy;
+  const { colors: themeColors } = useAppTheme();
+  const text = themeColors.text;
+  const muted = themeColors.textMuted;
+  const icon = themeColors.primary;
   const [syncChip, setSyncChip] = useState<HomeChipModel | null>(null);
+  const syncChipColor = syncChip?.tone === 'danger'
+    ? themeColors.danger
+    : syncChip?.tone === 'warning'
+      ? themeColors.warning
+      : themeColors.primary;
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
@@ -143,7 +140,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <View style={[styles.container, theme === 'dark' && styles.containerDark]}>
+    <View style={[styles.container, { backgroundColor: themeColors.background }]}>
       <LinearGradient
         colors={gradients.brand}
         start={{ x: 0, y: 0 }}
@@ -172,15 +169,18 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.statsRow}>
-          {STATS.map((stat) => (
+          {STATS.map((stat) => {
+            const statColor = stat.key === 'pending' ? icon : stat.color;
+            return (
             <Card key={stat.key} style={styles.statCard}>
-              <View style={[styles.statIcon, { backgroundColor: `${stat.color}1A` }]}>
-                <Ionicons name={stat.icon} size={20} color={stat.color} />
+              <View style={[styles.statIcon, { backgroundColor: `${statColor}1A` }]}>
+                <Ionicons name={stat.icon} size={20} color={statColor} />
               </View>
               <Text style={[styles.statValue, { color: text }]}>{stat.value}</Text>
               <Text style={[styles.statLabel, { color: muted }]}>{stat.label}</Text>
             </Card>
-          ))}
+            );
+          })}
         </View>
 
         {syncChip ? (
@@ -189,15 +189,15 @@ export default function HomeScreen() {
             accessibilityLabel={syncChip.accessibilityLabel}
             onPress={() => openSync(syncChip.actionLabel === 'Sincronizar')}
           >
-            <Card style={[styles.syncChip, { borderColor: homeChipBorder(syncChip.tone) }]}>
+            <Card style={[styles.syncChip, { borderColor: syncChipColor }]}>
               <View style={styles.syncChipBody}>
                 <Ionicons
                   name={syncChip.tone === 'danger' ? 'alert-circle' : syncChip.tone === 'warning' ? 'warning-outline' : 'cloud-upload-outline'}
                   size={20}
-                  color={homeChipBorder(syncChip.tone)}
+                  color={syncChipColor}
                 />
                 <View style={styles.syncChipText}>
-                  <Text style={[styles.syncChipTitle, { color: homeChipBorder(syncChip.tone) }]}>{syncChip.title}</Text>
+                  <Text style={[styles.syncChipTitle, { color: syncChipColor }]}>{syncChip.title}</Text>
                   {syncChip.subtitle ? <Text style={[styles.syncChipSubtitle, { color: muted }]}>{syncChip.subtitle}</Text> : null}
                 </View>
               </View>

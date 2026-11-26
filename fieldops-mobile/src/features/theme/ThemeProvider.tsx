@@ -21,6 +21,11 @@ const darkColors: ThemeColors = {
   navy: '#2E5D96',
   navyDark: '#09101D',
   navyLight: '#AAB9CE',
+  dangerSurface: '#3A2029',
+  warning: '#F6C453',
+  warningSurface: '#352C1C',
+  overlay: 'rgba(2, 8, 18, 0.76)',
+  signatureCanvas: '#F4F7FB',
 };
 
 type ThemeContextValue = { theme: AppTheme; colors: ThemeColors };

@@ -186,7 +186,7 @@ export default function SynchronizationScreen() {
                     </Text>
                   ) : null}
                   {operation.status === 'CONFLICT' ? (
-                    <Text style={styles.conflictHint}>Toque para analisar</Text>
+                    <Text style={[styles.conflictHint, { color: themeColors.warning }]}>Toque para analisar</Text>
                   ) : null}
                   {__DEV__ ? (
                     <Text style={[styles.devMeta, { color: themeColors.textMuted }]}>
@@ -210,7 +210,7 @@ export default function SynchronizationScreen() {
                     })}
                   >
                     {row}
-                    <Text style={styles.analyzeCta}>Analisar conflito</Text>
+                    <Text style={[styles.analyzeCta, { color: themeColors.primary }]}>Analisar conflito</Text>
                   </Pressable>
                 );
               }

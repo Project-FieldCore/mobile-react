@@ -35,7 +35,7 @@ export function Button({
         style={[styles.base, styles.secondary, { backgroundColor: themeColors.surface, borderColor: themeColors.border }, isDisabled && styles.disabled]}
       >
         {loading ? (
-          <ActivityIndicator color={colors.primary} />
+          <ActivityIndicator color={themeColors.primary} />
         ) : (
           <Text style={[styles.secondaryText, { color: themeColors.text }]}>{label}</Text>
         )}
@@ -51,9 +51,9 @@ export function Button({
         style={[styles.base, styles.light, { backgroundColor: themeColors.surface }, isDisabled && styles.disabled]}
       >
         {loading ? (
-          <ActivityIndicator color={colors.navy} />
+          <ActivityIndicator color={themeColors.text} />
         ) : (
-          <Text style={[styles.lightText, { color: themeColors.navy }]}>{label}</Text>
+          <Text style={[styles.lightText, { color: themeColors.text }]}>{label}</Text>
         )}
       </Pressable>
     );

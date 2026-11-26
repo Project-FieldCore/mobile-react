@@ -12,7 +12,7 @@ type StateViewProps = {
 export function LoadingState({ title = 'Carregando...' }: Partial<StateViewProps>) {
   const themeColors = useThemeColors();
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: themeColors.background }]}>
       <ActivityIndicator color={themeColors.primary} size="large" />
       <Text style={[styles.title, { color: themeColors.text }]}>{title}</Text>
     </View>
@@ -22,7 +22,7 @@ export function LoadingState({ title = 'Carregando...' }: Partial<StateViewProps
 export function EmptyState({ title, description }: StateViewProps) {
   const themeColors = useThemeColors();
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: themeColors.background }]}>
       <Text style={[styles.title, { color: themeColors.text }]}>{title}</Text>
       {description ? <Text style={[styles.description, { color: themeColors.textMuted }]}>{description}</Text> : null}
     </View>
@@ -36,7 +36,7 @@ type ErrorStateProps = StateViewProps & {
 export function ErrorState({ title, description, onRetry }: ErrorStateProps) {
   const themeColors = useThemeColors();
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: themeColors.background }]}>
       <Text style={[styles.title, styles.errorTitle]}>{title}</Text>
       {description ? <Text style={[styles.description, { color: themeColors.textMuted }]}>{description}</Text> : null}
       {onRetry ? (

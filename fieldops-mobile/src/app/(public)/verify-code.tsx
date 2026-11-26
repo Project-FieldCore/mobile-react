@@ -12,8 +12,10 @@ import {
   TextField,
   typography,
 } from '@/design-system';
+import { useThemeColors } from '@/features/theme/ThemeProvider';
 
 export default function VerifyCodeScreen() {
+  const themeColors = useThemeColors();
   const { email } = useLocalSearchParams<{ email?: string }>();
   const [code, setCode] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -30,7 +32,7 @@ export default function VerifyCodeScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={[styles.container, { backgroundColor: themeColors.background }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <LinearGradient
         colors={gradients.brand}
@@ -41,14 +43,14 @@ export default function VerifyCodeScreen() {
         <BrandLogo width={230} />
       </LinearGradient>
 
-        <View style={styles.card}>
-          <Text style={styles.greeting}>Verifique seu e-mail</Text>
-          <Text style={styles.subtitle}>
+        <View style={[styles.card, { backgroundColor: themeColors.background }]}>
+          <Text style={[styles.greeting, { color: themeColors.text }]}>Verifique seu e-mail</Text>
+          <Text style={[styles.subtitle, { color: themeColors.textMuted }]}>
             Enviamos um código de 6 dígitos para{email ? ` ${email}` : ' o e-mail informado'}.
           </Text>
 
           {errorMessage ? (
-            <View style={styles.errorBanner}>
+            <View style={[styles.errorBanner, { backgroundColor: themeColors.dangerSurface }]}>
               <Text style={styles.errorBannerText}>{errorMessage}</Text>
             </View>
           ) : null}
@@ -64,12 +66,12 @@ export default function VerifyCodeScreen() {
             />
 
             {/* Reenvio real chega com a integração da API na Sprint 2 */}
-            <Text style={styles.resendLink}>Não recebeu? Reenviar código</Text>
+            <Text style={[styles.resendLink, { color: themeColors.primary }]}>Não recebeu? Reenviar código</Text>
 
             <Button label="Verificar código" onPress={handleSubmit} />
           </View>
 
-          <Text style={styles.backLink} onPress={() => router.back()}>
+          <Text style={[styles.backLink, { color: themeColors.textMuted }]} onPress={() => router.back()}>
             Voltar
           </Text>
         </View>

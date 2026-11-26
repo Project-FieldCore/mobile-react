@@ -21,7 +21,12 @@ export const colors = {
 
   border: '#E2E8F0',
   danger: '#DC2626',
+  dangerSurface: '#FDECEC',
+  warning: '#B7791F',
+  warningSurface: '#FFF7E6',
   success: '#4C9F38',
+  overlay: 'rgba(8, 20, 40, 0.58)',
+  signatureCanvas: '#FFFFFF',
 };
 
 export const gradients = {

@@ -14,10 +14,12 @@ import {
 } from '@/features/inspections/inspectionReviewUi';
 import { getInspection, startInspection, type Inspection } from '@/features/inspections/mockRepository';
 import { hydrateInspectionDraft, saveInspectionLocation } from '@/features/inspections/draftStore';
+import { useThemeColors } from '@/features/theme/ThemeProvider';
 
 // The detail screen is the index route for a single inspection.
 
 export default function InspectionDetailScreen() {
+  const themeColors = useThemeColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [inspection, setInspection] = useState<Inspection | null | undefined>();
   const [loadError, setLoadError] = useState(false);
@@ -81,7 +83,7 @@ export default function InspectionDetailScreen() {
   const reviewerLabel = reviewerCaption(inspection.review);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+    <ScrollView style={[styles.container, { backgroundColor: themeColors.background }]} contentContainerStyle={styles.scrollContent}>
       <LinearGradient colors={[colors.navy, colors.green]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.header}>
         <Text style={styles.eyebrow}>{rejected ? 'INSPEÇÃO REPROVADA' : 'INSPEÇÃO ATRIBUÍDA'}</Text>
         <Text style={styles.title}>{inspection.equipment}</Text>
@@ -95,21 +97,21 @@ export default function InspectionDetailScreen() {
         <Detail label="Status" value={inspectionStatusLabel(inspection.status)} />
       </Card>
       {rejected ? (
-        <Card style={styles.rejectCard} accessibilityRole="summary">
+        <Card style={[styles.rejectCard, { backgroundColor: themeColors.dangerSurface, borderColor: themeColors.danger }]} accessibilityRole="summary">
           <Text style={styles.rejectTitle}>Inspeção reprovada</Text>
           <Text style={styles.rejectLabel}>Orientação do supervisor</Text>
-          <Text style={styles.rejectMotivo}>{rejectionMotivoText(inspection.review)}</Text>
-          {reviewerLabel ? <Text style={styles.rejectMeta}>{reviewerLabel}</Text> : null}
-          {reviewedAtLabel ? <Text style={styles.rejectMeta}>{reviewedAtLabel}</Text> : null}
+          <Text style={[styles.rejectMotivo, { color: themeColors.text }]}>{rejectionMotivoText(inspection.review)}</Text>
+          {reviewerLabel ? <Text style={[styles.rejectMeta, { color: themeColors.textMuted }]}>{reviewerLabel}</Text> : null}
+          {reviewedAtLabel ? <Text style={[styles.rejectMeta, { color: themeColors.textMuted }]}>{reviewedAtLabel}</Text> : null}
         </Card>
       ) : null}
-      <Text style={styles.sectionTitle}>Instruções</Text>
-      <Text style={styles.instructions}>{inspection.instructions}</Text>
+      <Text style={[styles.sectionTitle, { color: themeColors.text }]}>Instruções</Text>
+      <Text style={[styles.instructions, { color: themeColors.textMuted }]}>{inspection.instructions}</Text>
       {!rejected ? (
         <>
           <Card style={styles.checkInCard}>
-            <Text style={styles.checkInTitle}>Check-in no local</Text>
-            <Text style={styles.checkInText}>
+            <Text style={[styles.checkInTitle, { color: themeColors.text }]}>Check-in no local</Text>
+            <Text style={[styles.checkInText, { color: themeColors.textMuted }]}>
               {checkIn
                 ? `Localização registrada: ${checkIn}`
                 : 'Registre sua localização antes de começar. Este passo é opcional.'}
@@ -122,7 +124,7 @@ export default function InspectionDetailScreen() {
               onPress={() => void registerCheckIn()}
             />
           </Card>
-          {equipmentCode ? <Text style={styles.checkInText}>Equipamento confirmado: {equipmentCode}</Text> : null}
+          {equipmentCode ? <Text style={[styles.checkInText, { color: themeColors.textMuted }]}>Equipamento confirmado: {equipmentCode}</Text> : null}
           <Button
             label="Identificar equipamento por QR Code"
             variant="secondary"
@@ -144,7 +146,8 @@ export default function InspectionDetailScreen() {
 }
 
 function Detail({ label, value }: { label: string; value: string }) {
-  return <View><Text style={styles.label}>{label}</Text><Text style={styles.value}>{value}</Text></View>;
+  const themeColors = useThemeColors();
+  return <View><Text style={[styles.label, { color: themeColors.textMuted }]}>{label}</Text><Text style={[styles.value, { color: themeColors.text }]}>{value}</Text></View>;
 }
 const priorityLabel = { HIGH: 'Alta', MEDIUM: 'Média', LOW: 'Baixa' };
 const styles = StyleSheet.create({
