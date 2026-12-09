@@ -1,93 +1,117 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Button, Card, colors, gradients, radius, shadows, spacing, typography } from '@/design-system';
+import {
+  Button,
+  Card,
+  colors,
+  gradients,
+  radius,
+  shadows,
+  spacing,
+  typography,
+} from '@/design-system';
 import { useAuthStore } from '@/features/auth/store';
 import { useAppTheme } from '@/features/theme/ThemeProvider';
 import { ThemeSelector } from '@/features/theme/ThemeSelector';
-import { disableAssignmentPush, enableAssignmentPush, isPushOptedIn, syncAssignmentPushRegistration } from '@/features/push/pushRegistration';
+import {
+  disableAssignmentPush,
+  enableAssignmentPush,
+  isPushOptedIn,
+  syncAssignmentPushRegistration,
+} from '@/features/push/pushRegistration';
 import { getPendingOperations } from '@/features/inspections/draftStore';
 import {
   buildHomeChip,
   countByStatus,
   type HomeChipModel,
 } from '@/features/inspections/syncStatusUi';
+import {
+  listInspections,
+  type Inspection,
+  type InspectionPriority,
+} from '@/features/inspections/mockRepository';
 
 // Home is a tab route.
 
-type Priority = 'alta' | 'media' | 'baixa';
-
-type UpcomingInspection = {
-  id: string;
-  client: string;
-  equipment: string;
-  time: string;
-  priority: Priority;
+const PRIORITY_LABEL: Record<InspectionPriority, string> = {
+  HIGH: 'Alta',
+  MEDIUM: 'Média',
+  LOW: 'Baixa',
 };
 
-// Dados mockados; substituir por GET /mobile/inspections na Sprint 3.
-const STATS = [
-  {
-    key: 'pending',
-    label: 'Pendentes',
-    value: 5,
-    icon: 'clipboard-outline' as const,
-    color: colors.navy,
-  },
-  {
-    key: 'done',
-    label: 'Concluídas hoje',
-    value: 2,
-    icon: 'checkmark-circle-outline' as const,
-    color: colors.green,
-  },
-  {
-    key: 'late',
-    label: 'Em atraso',
-    value: 1,
-    icon: 'alert-circle-outline' as const,
-    color: colors.danger,
-  },
-];
-
-const UPCOMING: UpcomingInspection[] = [
-  {
-    id: '1',
-    client: 'Usina Vale do Sol',
-    equipment: 'Transformador TR-04',
-    time: 'Hoje, 14:30',
-    priority: 'alta',
-  },
-  {
-    id: '2',
-    client: 'Distribuidora Norte',
-    equipment: 'Painel elétrico PE-12',
-    time: 'Hoje, 16:00',
-    priority: 'media',
-  },
-  {
-    id: '3',
-    client: 'Terminal Logístico Sul',
-    equipment: 'Gerador GE-07',
-    time: 'Amanhã, 09:00',
-    priority: 'baixa',
-  },
-];
-
-const PRIORITY_LABEL: Record<Priority, string> = {
-  alta: 'Alta',
-  media: 'Média',
-  baixa: 'Baixa',
+const PRIORITY_COLOR: Record<InspectionPriority, string> = {
+  HIGH: colors.danger,
+  MEDIUM: '#B7791F',
+  LOW: colors.green,
 };
 
-const PRIORITY_COLOR: Record<Priority, string> = {
-  alta: colors.danger,
-  media: '#B7791F',
-  baixa: colors.green,
-};
+const CLOSED_STATUSES = new Set(['SUBMITTED', 'APPROVED', 'CANCELED', 'REJECTED']);
+
+function scheduledTimestamp(inspection: Inspection): number | null {
+  if (!inspection.scheduledFor) return null;
+  const timestamp = new Date(inspection.scheduledFor).getTime();
+  return Number.isNaN(timestamp) ? null : timestamp;
+}
+
+function isOpen(inspection: Inspection): boolean {
+  return !CLOSED_STATUSES.has(inspection.status);
+}
+
+function dashboardStats(inspections: Inspection[]) {
+  const now = Date.now();
+  const pending = inspections.filter(
+    (inspection) =>
+      inspection.status === 'ASSIGNED' ||
+      inspection.status === 'IN_PROGRESS' ||
+      inspection.status === 'PENDING_SYNC',
+  ).length;
+  const submitted = inspections.filter(
+    (inspection) => inspection.status === 'SUBMITTED' || inspection.status === 'APPROVED',
+  ).length;
+  const overdue = inspections.filter((inspection) => {
+    const scheduledFor = scheduledTimestamp(inspection);
+    return isOpen(inspection) && scheduledFor !== null && scheduledFor < now;
+  }).length;
+
+  return [
+    {
+      key: 'pending',
+      label: 'Pendentes',
+      value: pending,
+      icon: 'clipboard-outline' as const,
+      color: colors.navy,
+    },
+    {
+      key: 'submitted',
+      label: 'Enviadas',
+      value: submitted,
+      icon: 'checkmark-circle-outline' as const,
+      color: colors.green,
+    },
+    {
+      key: 'overdue',
+      label: 'Em atraso',
+      value: overdue,
+      icon: 'alert-circle-outline' as const,
+      color: colors.danger,
+    },
+  ];
+}
+
+function upcomingInspections(inspections: Inspection[]): Inspection[] {
+  const now = Date.now();
+  return inspections
+    .filter((inspection) => {
+      const scheduledFor = scheduledTimestamp(inspection);
+      return isOpen(inspection) && scheduledFor !== null && scheduledFor >= now;
+    })
+    .sort((left, right) => scheduledTimestamp(left)! - scheduledTimestamp(right)!)
+    .slice(0, 3);
+}
 
 export default function HomeScreen() {
   const signOut = useAuthStore((state) => state.signOut);
@@ -96,22 +120,42 @@ export default function HomeScreen() {
   const muted = themeColors.textMuted;
   const icon = themeColors.primary;
   const [syncChip, setSyncChip] = useState<HomeChipModel | null>(null);
-  const syncChipColor = syncChip?.tone === 'danger'
-    ? themeColors.danger
-    : syncChip?.tone === 'warning'
-      ? themeColors.warning
-      : themeColors.primary;
+  const syncChipColor =
+    syncChip?.tone === 'danger'
+      ? themeColors.danger
+      : syncChip?.tone === 'warning'
+        ? themeColors.warning
+        : themeColors.primary;
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
+  const [inspections, setInspections] = useState<Inspection[]>([]);
+  const [inspectionsLoading, setInspectionsLoading] = useState(true);
+  const [inspectionsError, setInspectionsError] = useState(false);
+  const stats = useMemo(() => dashboardStats(inspections), [inspections]);
+  const upcoming = useMemo(() => upcomingInspections(inspections), [inspections]);
 
-  useFocusEffect(useCallback(() => {
-    void getPendingOperations()
-      .then((operations) => setSyncChip(buildHomeChip(countByStatus(operations))))
-      .catch(() => setSyncChip(null));
-    void isPushOptedIn().then(setPushEnabled).catch(() => setPushEnabled(false));
-    void syncAssignmentPushRegistration().catch(() => undefined);
-  }, []));
+  const loadInspections = useCallback(() => {
+    setInspectionsLoading(true);
+    setInspectionsError(false);
+    void listInspections()
+      .then(setInspections)
+      .catch(() => setInspectionsError(true))
+      .finally(() => setInspectionsLoading(false));
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadInspections();
+      void getPendingOperations()
+        .then((operations) => setSyncChip(buildHomeChip(countByStatus(operations))))
+        .catch(() => setSyncChip(null));
+      void isPushOptedIn()
+        .then(setPushEnabled)
+        .catch(() => setPushEnabled(false));
+      void syncAssignmentPushRegistration().catch(() => undefined);
+    }, [loadInspections]),
+  );
 
   const togglePush = async () => {
     setPushLoading(true);
@@ -127,7 +171,9 @@ export default function HomeScreen() {
         setPushMessage('Alertas de novas atribuições ativados neste aparelho.');
       }
     } catch (error) {
-      setPushMessage(error instanceof Error ? error.message : 'Não foi possível atualizar os alertas.');
+      setPushMessage(
+        error instanceof Error ? error.message : 'Não foi possível atualizar os alertas.',
+      );
     } finally {
       setPushLoading(false);
     }
@@ -169,20 +215,35 @@ export default function HomeScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.statsRow}>
-          {STATS.map((stat) => {
-            const statColor = stat.key === 'pending' ? icon : stat.color;
-            return (
-            <Card key={stat.key} style={styles.statCard}>
-              <View style={[styles.statIcon, { backgroundColor: `${statColor}1A` }]}>
-                <Ionicons name={stat.icon} size={20} color={statColor} />
-              </View>
-              <Text style={[styles.statValue, { color: text }]}>{stat.value}</Text>
-              <Text style={[styles.statLabel, { color: muted }]}>{stat.label}</Text>
-            </Card>
-            );
-          })}
-        </View>
+        {inspectionsLoading ? (
+          <Card style={styles.dataStateCard}>
+            <Text style={[styles.dataStateText, { color: muted }]}>
+              Carregando resumo das inspeções...
+            </Text>
+          </Card>
+        ) : inspectionsError ? (
+          <Card style={styles.dataStateCard}>
+            <Text style={[styles.dataStateText, { color: text }]}>
+              Não foi possível carregar as inspeções.
+            </Text>
+            <Button label="Tentar novamente" variant="secondary" onPress={loadInspections} />
+          </Card>
+        ) : (
+          <View style={styles.statsRow}>
+            {stats.map((stat) => {
+              const statColor = stat.key === 'pending' ? icon : stat.color;
+              return (
+                <Card key={stat.key} style={styles.statCard}>
+                  <View style={[styles.statIcon, { backgroundColor: `${statColor}1A` }]}>
+                    <Ionicons name={stat.icon} size={20} color={statColor} />
+                  </View>
+                  <Text style={[styles.statValue, { color: text }]}>{stat.value}</Text>
+                  <Text style={[styles.statLabel, { color: muted }]}>{stat.label}</Text>
+                </Card>
+              );
+            })}
+          </View>
+        )}
 
         {syncChip ? (
           <Pressable
@@ -193,13 +254,25 @@ export default function HomeScreen() {
             <Card style={[styles.syncChip, { borderColor: syncChipColor }]}>
               <View style={styles.syncChipBody}>
                 <Ionicons
-                  name={syncChip.tone === 'danger' ? 'alert-circle' : syncChip.tone === 'warning' ? 'warning-outline' : 'cloud-upload-outline'}
+                  name={
+                    syncChip.tone === 'danger'
+                      ? 'alert-circle'
+                      : syncChip.tone === 'warning'
+                        ? 'warning-outline'
+                        : 'cloud-upload-outline'
+                  }
                   size={20}
                   color={syncChipColor}
                 />
                 <View style={styles.syncChipText}>
-                  <Text style={[styles.syncChipTitle, { color: syncChipColor }]}>{syncChip.title}</Text>
-                  {syncChip.subtitle ? <Text style={[styles.syncChipSubtitle, { color: muted }]}>{syncChip.subtitle}</Text> : null}
+                  <Text style={[styles.syncChipTitle, { color: syncChipColor }]}>
+                    {syncChip.title}
+                  </Text>
+                  {syncChip.subtitle ? (
+                    <Text style={[styles.syncChipSubtitle, { color: muted }]}>
+                      {syncChip.subtitle}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
               <Button
@@ -216,7 +289,9 @@ export default function HomeScreen() {
             <Ionicons name="notifications-outline" size={22} color={icon} />
             <View style={styles.pushText}>
               <Text style={[styles.pushTitle, { color: text }]}>Novas atribuições</Text>
-              <Text style={[styles.pushDescription, { color: muted }]}>Receba um aviso quando uma inspeção for atribuída a você.</Text>
+              <Text style={[styles.pushDescription, { color: muted }]}>
+                Receba um aviso quando uma inspeção for atribuída a você.
+              </Text>
             </View>
           </View>
           <Button
@@ -225,7 +300,9 @@ export default function HomeScreen() {
             onPress={() => void togglePush()}
             loading={pushLoading}
           />
-          {pushMessage ? <Text style={[styles.pushMessage, { color: muted }]}>{pushMessage}</Text> : null}
+          {pushMessage ? (
+            <Text style={[styles.pushMessage, { color: muted }]}>{pushMessage}</Text>
+          ) : null}
         </Card>
 
         <Card style={styles.themeCard}>
@@ -233,47 +310,70 @@ export default function HomeScreen() {
             <Ionicons name="contrast-outline" size={22} color={icon} />
             <View style={styles.pushText}>
               <Text style={[styles.pushTitle, { color: text }]}>Aparência</Text>
-              <Text style={[styles.pushDescription, { color: muted }]}>Escolha o tema claro, escuro ou acompanhe o aparelho.</Text>
+              <Text style={[styles.pushDescription, { color: muted }]}>
+                Escolha o tema claro, escuro ou acompanhe o aparelho.
+              </Text>
             </View>
           </View>
           <ThemeSelector />
         </Card>
 
-        <Text style={[styles.sectionTitle, { color: text }]}>Próximas inspeções</Text>
-        <View style={styles.list}>
-          {UPCOMING.map((inspection) => (
-            <Card key={inspection.id} style={styles.inspectionCard}>
-              <View
-                style={[
-                  styles.priorityStripe,
-                  { backgroundColor: PRIORITY_COLOR[inspection.priority] },
-                ]}
-              />
-              <View style={styles.inspectionBody}>
-                <View style={styles.inspectionHeader}>
-                  <Text style={[styles.inspectionClient, { color: text }]}>{inspection.client}</Text>
-                  <View
-                    style={[
-                      styles.priorityBadge,
-                      { backgroundColor: `${PRIORITY_COLOR[inspection.priority]}1A` },
-                    ]}
-                  >
-                    <Text
-                      style={[styles.priorityText, { color: PRIORITY_COLOR[inspection.priority] }]}
-                    >
-                      {PRIORITY_LABEL[inspection.priority]}
-                    </Text>
-                  </View>
-                </View>
-                <Text style={[styles.inspectionEquipment, { color: muted }]}>{inspection.equipment}</Text>
-                <View style={styles.inspectionFooter}>
-                  <Ionicons name="time-outline" size={14} color={muted} />
-                  <Text style={[styles.inspectionTime, { color: muted }]}>{inspection.time}</Text>
-                </View>
+        {!inspectionsLoading && !inspectionsError ? (
+          <>
+            <Text style={[styles.sectionTitle, { color: text }]}>Próximas inspeções</Text>
+            {upcoming.length === 0 ? (
+              <Card style={styles.dataStateCard}>
+                <Text style={[styles.dataStateText, { color: muted }]}>
+                  Nenhuma próxima inspeção encontrada.
+                </Text>
+              </Card>
+            ) : (
+              <View style={styles.list}>
+                {upcoming.map((inspection) => (
+                  <Card key={inspection.id} style={styles.inspectionCard}>
+                    <View
+                      style={[
+                        styles.priorityStripe,
+                        { backgroundColor: PRIORITY_COLOR[inspection.priority] },
+                      ]}
+                    />
+                    <View style={styles.inspectionBody}>
+                      <View style={styles.inspectionHeader}>
+                        <Text style={[styles.inspectionClient, { color: text }]}>
+                          {inspection.client}
+                        </Text>
+                        <View
+                          style={[
+                            styles.priorityBadge,
+                            { backgroundColor: `${PRIORITY_COLOR[inspection.priority]}1A` },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.priorityText,
+                              { color: PRIORITY_COLOR[inspection.priority] },
+                            ]}
+                          >
+                            {PRIORITY_LABEL[inspection.priority]}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={[styles.inspectionEquipment, { color: muted }]}>
+                        {inspection.equipment}
+                      </Text>
+                      <View style={styles.inspectionFooter}>
+                        <Ionicons name="time-outline" size={14} color={muted} />
+                        <Text style={[styles.inspectionTime, { color: muted }]}>
+                          {inspection.scheduledAt}
+                        </Text>
+                      </View>
+                    </View>
+                  </Card>
+                ))}
               </View>
-            </Card>
-          ))}
-        </View>
+            )}
+          </>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -317,6 +417,14 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     paddingTop: spacing.lg,
     gap: spacing.lg,
+  },
+  dataStateCard: {
+    gap: spacing.sm,
+    alignItems: 'center',
+  },
+  dataStateText: {
+    ...typography.body,
+    textAlign: 'center',
   },
   statsRow: {
     flexDirection: 'row',
