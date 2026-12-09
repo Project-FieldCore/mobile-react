@@ -7,6 +7,7 @@
     "@expo/vector-icons": "^15.0.3",
     "@tanstack/react-query": "^5.102.8",
     "expo": "~58.0.21",
+    "expo-build-properties": "~58.0.12",
     "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.14",
     "expo-device": "~58.0.5",
@@ -52,7 +53,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "android:ensure-cleartext": "node scripts/ensure-android-cleartext.mjs"
   },
   "private": true
 }
