@@ -17,6 +17,7 @@ import {
 import { ApiError } from '@/infrastructure/api/client';
 import { useAuthStore } from '@/features/auth/store';
 import { useThemeColors } from '@/features/theme/ThemeProvider';
+import { ThemeSelector } from '@/features/theme/ThemeSelector';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Informe um e-mail válido.'),
@@ -70,7 +71,10 @@ export default function LoginScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={[styles.container, { backgroundColor: themeColors.background }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView
+      style={[styles.container, { backgroundColor: themeColors.background }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <LinearGradient
         colors={gradients.brand}
@@ -84,6 +88,10 @@ export default function LoginScreen() {
         <View style={[styles.card, { backgroundColor: themeColors.background }]}>
           <Text style={[styles.greeting, { color: themeColors.text }]}>Olá!</Text>
           <Text style={[styles.subtitle, { color: themeColors.textMuted }]}>Entre com suas credenciais para continuar</Text>
+          <View style={styles.themeSection}>
+            <Text style={[styles.themeLabel, { color: themeColors.textMuted }]}>Aparência</Text>
+            <ThemeSelector />
+          </View>
 
           {errorMessage ? (
             <View style={[styles.errorBanner, { backgroundColor: themeColors.dangerSurface }]}>
@@ -126,7 +134,10 @@ export default function LoginScreen() {
               )}
             />
 
-            <Text style={[styles.forgotPasswordLink, { color: themeColors.primary }]} onPress={() => router.push('/forgot-password')}>
+            <Text
+              style={[styles.forgotPasswordLink, { color: themeColors.primary }]}
+              onPress={() => router.push('/forgot-password')}
+            >
               Esqueceu a senha?
             </Text>
 
@@ -173,6 +184,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: spacing.xs,
     marginBottom: spacing.xl,
+  },
+  themeSection: {
+    gap: spacing.xs,
+    marginBottom: spacing.lg,
+  },
+  themeLabel: {
+    ...typography.caption,
+    fontWeight: '700',
   },
   errorBanner: {
     backgroundColor: '#FDECEC',
