@@ -1,6 +1,7 @@
 import { dataSource } from '@/config/dataSource';
 import { apiRequest, apiUpload } from '@/infrastructure/api/client';
 import { getSession } from '@/infrastructure/storage/session';
+import { normalizeEvidenceImage } from './evidenceImage';
 import type {
   ChecklistSection,
   Inspection,
@@ -179,12 +180,17 @@ export async function startAssignedInspection(
 }
 
 export async function uploadItemEvidence(inspectionId: string, itemId: string, uri: string): Promise<void> {
-  const name = uri.split('/').pop() || 'evidencia.jpg';
-  await apiUpload(`/inspections/my/${inspectionId}/items/${itemId}/evidence`, {
-    uri,
-    name,
-    type: name.endsWith('.png') ? 'image/png' : 'image/jpeg',
-  }, await session());
+  // Compacta antes do multipart: o Spring rejeita ~1 MB no limiar do form, mesmo
+  // com domínio até 5 MB. Sem normalize, fotos da câmera travam em "Usar esta foto".
+  const normalizedUri = await normalizeEvidenceImage(uri);
+  const rawName = normalizedUri.split('/').pop()?.split('?')[0] || 'evidencia.jpg';
+  const name = /\.jpe?g$/i.test(rawName) ? rawName : `${rawName.replace(/\.[^.]+$/, '') || 'evidencia'}.jpg`;
+  await apiUpload(
+    `/inspections/my/${inspectionId}/items/${itemId}/evidence`,
+    { uri: normalizedUri, name, type: 'image/jpeg' },
+    await session(),
+    undefined,
+  );
 }
 
 export async function registerNonConformity(inspectionId: string, itemId: string, severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL', description: string): Promise<void> {
